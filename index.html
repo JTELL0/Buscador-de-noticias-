@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b4fa8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Noticias">
+<title>Buscador de noticias</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b4fa8'/%3E%3Ccircle cx='28' cy='28' r='13' fill='none' stroke='white' stroke-width='6'/%3E%3Cpath d='M38 38l12 12' stroke='white' stroke-width='7' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/*
+VOICE: diario de bolsillo, directo y legible con una mano
+IDEA: la portada de un periódico que se arma con lo que tú buscas
+PICTURE: la lista de titulares es la imagen; cabecera roja tipo mancheta
+COLOUR and TYPE: blanco papel, tinta negra, fondo azul claro, cabecera azul #0b4fa8 (pedido de Jaime); titulares serif, texto sans
+LAYOUT: una columna; buscador arriba, filtros en chips, tarjetas de noticia, barra de audio fija abajo
+*/
+:root{color-scheme:light dark;--bg:light-dark(#dce9f9,#0a1730);--ink:light-dark(#0f1a2b,#eef3fb);--mut:light-dark(#43536b,#a9b8d0);--line:light-dark(#bcd0ec,#24395f);--card:light-dark(#ffffff,#0f2142);--red:light-dark(#0b4fa8,#7fb4ff);--blue:#0b4fa8;--chip:light-dark(#ffffff,#16284a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:96px}
+.serif{font-family:Georgia,"Times New Roman",serif}
+header{background:var(--blue);color:#fff;padding:14px 16px 16px;padding-top:max(14px,env(safe-area-inset-top))}
+header h1{margin:0;font:700 26px/1.1 Georgia,serif;letter-spacing:-.01em}
+header p{margin:4px 0 12px;font-size:14px;opacity:.9}
+form{display:flex;gap:8px}
+input[type=search]{flex:1;font-size:17px;padding:12px 14px;border-radius:12px;border:0;min-height:48px;background:#fff;color:#141414}
+button{font:inherit;cursor:pointer;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--chip);color:var(--ink);padding:8px 14px}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #ffb703;outline-offset:2px}
+#go{background:#141414;color:#fff;border:0;font-weight:700;padding:0 18px}
+.wrap{max-width:760px;margin:0 auto;padding:0 14px}
+.lbl{font-size:13px;color:var(--mut);margin:14px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{flex:none;border-radius:999px;font-size:15px;padding:8px 14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.opts{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:12px;font-size:15px}
+.opts label{display:flex;align-items:center;gap:8px;min-height:36px}
+.opts input{width:20px;height:20px;accent-color:var(--red)}
+#status{margin:16px 0 4px;font-size:14px;color:var(--mut);min-height:20px}
+#status.err{color:var(--red)}
+.bar{height:3px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:6px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .3s}
+.bar.on{display:block}
+.card{border-top:1px solid var(--line);padding:16px 0}
+.card .meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--mut);align-items:center}
+.card .src{color:var(--red);font-weight:700}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.card h2{font:700 20px/1.25 Georgia,serif;margin:6px 0}
+.card h2 a{color:inherit;text-decoration:none}
+.card p{margin:4px 0;color:var(--ink);font-size:16px}
+.card .orig{font-size:13px;color:var(--mut);font-style:italic}
+.card .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.card .acts a,.card .acts button{font-size:14px;min-height:40px;padding:8px 12px;border-radius:10px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--ink);background:var(--chip);border:1px solid var(--line)}
+.card .url{font-size:12px;color:var(--mut);overflow-wrap:anywhere;margin-top:6px}
+.card.speaking{background:light-dark(#c6dbf7,#17305a);margin:0 -14px;padding:16px 14px}
+.empty{padding:28px 0;color:var(--mut)}
+.empty h2{font:700 22px/1.2 Georgia,serif;color:var(--ink);margin:0 0 6px}
+.sug{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.sec{font:700 13px/1 system-ui;letter-spacing:.02em;color:var(--red);margin:22px 0 2px;text-transform:none}
+#player{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;z-index:5;box-shadow:0 -4px 16px rgba(0,0,0,.08)}
+#player .now{flex:1;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#player button{padding:8px 12px}
+#playAll{background:var(--blue);color:#fff;border:0;font-weight:700}
+details{margin-top:12px;font-size:15px}
+details summary{cursor:pointer;min-height:36px;color:var(--mut)}
+details .row{display:flex;gap:10px;align-items:center;margin:8px 0;flex-wrap:wrap}
+select{font-size:16px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--chip);color:var(--ink);padding:4px 8px;max-width:100%}
+input[type=range]{accent-color:var(--red);width:140px}
+#adv{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 14px;margin-top:14px}
+#adv summary{font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px;min-height:44px}
+#advN{background:var(--blue);color:#fff;border-radius:999px;font-size:12px;padding:1px 8px}
+#advN:empty{display:none}
+.fgrid{display:grid;gap:12px;padding:4px 0 12px}
+.fgrid label.t{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+.fgrid input[type=text],.fgrid select{width:100%;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px}
+.fgrid .ck{display:flex;align-items:center;gap:8px;min-height:40px}
+.fgrid .ck input{width:20px;height:20px;accent-color:var(--red)}
+.seg{display:flex;gap:8px}.seg button{flex:1}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.hint{font-size:13px;color:var(--mut)}
+#installBox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:14px;font-size:15px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+#installBtn{background:var(--blue);color:#fff;border:0;font-weight:700}
+#chromeTip{display:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:14px;font-size:15px}
+#chromeTip a{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;padding:8px 16px;border-radius:12px;background:var(--blue);color:#fff;font-weight:700;text-decoration:none}
+#sum{display:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:12px 0 4px;font-size:15px}
+#sum h3{font:700 13px/1.2 system-ui;color:var(--mut);margin:10px 0 4px}#sum h3:first-child{margin-top:0}
+#sum ul{list-style:none;margin:0;padding:0}
+#sum li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line)}
+#sum li:last-child{border-bottom:0}
+#sum li span:first-child{color:var(--mut)}#sum li span:last-child{text-align:right;font-weight:600}
+#sum .ok{color:light-dark(#11703b,#6fdc9c)}#sum .no{color:light-dark(#b3261e,#ff8a80)}
+#sum .tot{font-weight:700;font-size:16px;margin-top:8px}
+footer{font-size:13px;color:var(--mut);padding:24px 0}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap" style="padding:0">
+    <h1>Buscador de noticias</h1>
+    <p>Noticias e información de todo el mundo, en español y con audio.</p>
+    <form id="f" role="search">
+      <input id="q" type="search" placeholder="Ej: IA, litio, elecciones" autocomplete="off" enterkeyhint="search" aria-label="Tema a buscar">
+      <button id="go" type="submit">Buscar</button>
+    </form>
+  </div>
+</header>
+<main class="wrap">
+  <div id="chromeTip" role="note"></div>
+  <div id="installBox" role="note" style="display:none"><span>Instala la app en tu pantalla de inicio.</span> <button type="button" id="installBtn">Instalar</button></div>
+  <div class="lbl">Tema</div>
+  <div class="chips" id="topics" role="group" aria-label="Tema"></div>
+  <div class="lbl">¿Qué tan reciente?</div>
+  <div class="chips" id="age" role="group" aria-label="Antigüedad">
+    <button type="button" data-d="1">Hoy</button>
+    <button type="button" data-d="7">Esta semana</button>
+    <button type="button" data-d="30">Último mes</button>
+    <button type="button" data-d="90">Últimos 3 meses</button>
+    <button type="button" data-d="365">Último año</button>
+    <button type="button" data-d="1825">Últimos 5 años</button>
+    <button type="button" data-d="0">Cualquier fecha</button>
+  </div>
+  <details id="adv">
+    <summary>Filtros para acotar la búsqueda <span id="advN"></span></summary>
+    <div class="fgrid">
+      <div><label class="t" for="fCountry">Medios de</label>
+        <select id="fCountry"><option value="">Todo el mundo</option><option value="cl">Chile</option><option value="ar">Argentina</option><option value="mx">México</option><option value="es">España</option><option value="us">Estados Unidos (se traduce)</option><option value="uk">Reino Unido (se traduce)</option></select></div>
+      <div><label class="t" for="fSite">Solo de este sitio o medio</label>
+        <input type="text" id="fSite" placeholder="ej: latercera.com o bbc.com" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <label class="ck"><input type="checkbox" id="fExact"> Buscar la frase exacta (palabras juntas y en ese orden)</label>
+      <div><label class="t" for="fExcl">Excluir resultados con estas palabras</label>
+        <input type="text" id="fExcl" placeholder="ej: farándula, fútbol" autocomplete="off"></div>
+      <div><span class="t hint">Ordenar por</span>
+        <div class="seg" id="fSort" role="group" aria-label="Ordenar por"><button type="button" data-s="date">Más recientes</button><button type="button" data-s="rel">Más relevantes</button></div></div>
+      <button type="button" id="fClear">Limpiar filtros</button>
+    </div>
+  </details>
+  <div class="opts">
+    <label><input type="checkbox" id="world" checked> Buscar también en inglés (y traducir)</label>
+    <label><input type="checkbox" id="wiki" checked> Incluir información de Wikipedia</label>
+  </div>
+  <details>
+    <summary>Ajustes de voz</summary>
+    <div class="row"><span>Motor</span><div class="seg" id="engine" role="group" aria-label="Motor de voz" style="flex:1"><button type="button" data-e="device">Voz del teléfono</button><button type="button" data-e="online">Voz de Google (internet)</button></div></div>
+    <div class="row" id="voiceRow"><label for="voice">Voz</label><select id="voice"></select></div>
+    <div class="row"><label for="rate">Velocidad</label><input id="rate" type="range" min="0.6" max="1.6" step="0.1" value="1"><span id="rateV">1.0×</span></div>
+    <div class="row"><button type="button" id="testVoice">🔊 Probar voz</button></div>
+    <p class="hint">Si no escuchas nada: sube el volumen de multimedia y abre el archivo con Chrome (no con el visor de Archivos). Si la voz del teléfono no suena, elige “Voz de Google (internet)”.</p>
+  </details>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div id="sum" aria-label="Resumen de la búsqueda"></div>
+  <div class="bar" id="bar"><i></i></div>
+  <div id="list"></div>
+  <footer>Con “Medios de” eliges el país de los diarios; con un sitio, solo verás ese medio. Fuentes: Google Noticias, Bing Noticias, GDELT (medios de todo el mundo), The Guardian y Wikipedia. Traducción automática de Google Translate (o MyMemory si falla). Las traducciones automáticas pueden tener errores: revisa siempre el enlace original.</footer>
+</main>
+<div id="player">
+  <button id="playAll" type="button">▶ Escuchar todo</button>
+  <button id="stop" type="button" aria-label="Detener audio">■</button>
+  <div class="now" id="now">Toca “Escuchar” en una noticia</div>
+</div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {get(k,d){try{const v=localStorage.getItem('bn_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('bn_'+k,JSON.stringify(v))}catch(e){}}};
+/* Vías para leer los RSS de Google/Bing desde el navegador. Son servicios gratuitos que a veces fallan
+   o se saturan: se prueban en orden (primero la que funcionó la última vez), escalonadas cada 3,5 s. */
+const enc=encodeURIComponent;
+const ROUTES=[
+  {n:'rss2json',get:async u=>{const j=JSON.parse(await getText('https://api.rss2json.com/v1/api.json?rss_url='+enc(u)));if(j.status!=='ok')throw new Error(j.message||'rss2json');
+    return (j.items||[]).map(x=>({title:x.title||'',link:x.link||'',pubDate:x.pubDate?x.pubDate.replace(' ','T')+'Z':'',desc:x.description||x.content||'',source:x.author||'',srcUrl:''}))}},
+  {n:'allorigins',get:async u=>xmlItems(await getText('https://api.allorigins.win/raw?url='+enc(u)))},
+  {n:'codetabs',get:async u=>xmlItems(await getText('https://api.codetabs.com/v1/proxy/?quest='+enc(u)))},
+  {n:'allorigins-json',get:async u=>xmlItems(JSON.parse(await getText('https://api.allorigins.win/get?url='+enc(u))).contents)},
+  {n:'corsproxy',get:async u=>xmlItems(await getText('https://corsproxy.io/?url='+enc(u)))},
+  {n:'corslol',get:async u=>xmlItems(await getText('https://api.cors.lol/?url='+enc(u)))}
+];
+const PROXIES=[u=>'https://api.allorigins.win/raw?url='+enc(u),u=>'https://api.codetabs.com/v1/proxy/?quest='+enc(u),u=>'https://corsproxy.io/?url='+enc(u)];
+function xmlItems(xml){
+  const doc=new DOMParser().parseFromString(String(xml||''),'text/xml');
+  if(!doc.querySelector('rss,channel,feed'))throw new Error('no es RSS');
+  return [...doc.querySelectorAll('item')].map(it=>{
+    const g=t=>it.getElementsByTagName(t)[0]?.textContent?.trim()||'';
+    return {title:g('title'),link:g('link'),pubDate:g('pubDate'),desc:g('description'),source:g('source')||g('News:Source'),srcUrl:it.getElementsByTagName('source')[0]?.getAttribute('url')||''};
+  });
+}
+function fetchFeed(url){
+  const best=store.get('route','rss2json');
+  const order=[...ROUTES].sort((a,b)=>(b.n===best)-(a.n===best));
+  return new Promise((res,rej)=>{
+    let i=0,pending=0,done=false;
+    const start=()=>{
+      if(done||i>=order.length)return;
+      const r=order[i++];pending++;
+      const t=setTimeout(start,3500);
+      r.get(url).then(items=>{if(done)return;done=true;clearTimeout(t);store.set('route',r.n);res(items)})
+       .catch(()=>{clearTimeout(t);start()})
+       .finally(()=>{pending--;if(!done&&!pending&&i>=order.length)rej(new Error('sin respuesta'))});
+    };
+    start();
+  });
+}
+const LANG_NAMES = {en:'inglés',pt:'portugués',fr:'francés',de:'alemán',it:'italiano',zh:'chino',ja:'japonés',ru:'ruso',ar:'árabe',ko:'coreano',nl:'neerlandés',tr:'turco',pl:'polaco',uk:'ucraniano',hi:'hindi',sv:'sueco',ca:'catalán',he:'hebreo',id:'indonesio'};
+const GDELT_LANG = {english:'en',spanish:'es',portuguese:'pt',french:'fr',german:'de',italian:'it',chinese:'zh',japanese:'ja',russian:'ru',arabic:'ar',korean:'ko',dutch:'nl',turkish:'tr',polish:'pl',ukrainian:'uk',hindi:'hi',swedish:'sv',catalan:'ca',hebrew:'he',indonesian:'id'};
+
+let days = store.get('days', 30);
+let results = [];
+let runId = 0;
+
+/* ---------- red ---------- */
+function timeout(ms){const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal}
+async function getText(url, viaProxy){
+  if(!viaProxy){const r=await fetch(url,{signal:timeout(9000)});if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}
+  let last;
+  for(const p of PROXIES){
+    try{const r=await fetch(p(url),{signal:timeout(9000)});if(!r.ok)throw new Error('HTTP '+r.status);const t=await r.text();if(t&&t.length>50)return t;throw new Error('vacío')}catch(e){last=e}
+  }
+  throw last||new Error('sin respuesta');
+}
+
+/* ---------- utilidades de fecha ---------- */
+function isoDay(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function since(){return days?new Date(Date.now()-days*864e5):null}
+function rel(d){
+  if(!d||isNaN(d))return '';
+  const s=(Date.now()-d)/1000;
+  if(s<3600)return 'hace '+Math.max(1,Math.round(s/60))+' min';
+  if(s<86400)return 'hace '+Math.round(s/3600)+' h';
+  if(s<86400*30)return 'hace '+Math.round(s/86400)+' d';
+  return d.toLocaleDateString('es-CL',{day:'numeric',month:'short',year:'numeric'});
+}
+function stripHtml(h){const d=document.createElement('div');d.innerHTML=String(h||'').replace(/<script[\s\S]*?<\/script>/gi,'');return (d.textContent||'').replace(/\s+/g,' ').trim()}
+function host(u){try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return ''}}
+function safeUrl(u){return /^https?:\/\//i.test(u||'')?u:''}
+
+/* ---------- fuentes ---------- */
+function parseRss(items, origin){
+  return items.map(it=>{
+    let title=it.title.trim(), source=it.source.trim(), link=it.link.trim();
+    if(origin==='Google Noticias'){
+      if(source&&title.endsWith(' - '+source))title=title.slice(0,-(source.length+3));
+      else if(!source){const m=title.match(/^(.*\S)\s+-\s+([^-]{2,60})$/);if(m){title=m[1];source=m[2]}}
+    }
+    if(origin==='Bing Noticias'){try{const real=new URL(link).searchParams.get('url');if(real)link=real}catch(e){}}
+    return {title, desc:origin==='Google Noticias'?'':stripHtml(it.desc), url:link, source:source||host(it.srcUrl)||host(link), date:new Date(it.pubDate), via:origin};
+  }).filter(x=>x.title&&safeUrl(x.url));
+}
+const COUNTRIES={
+  cl:{name:'Chile',gn:'hl=es-419&gl=CL&ceid=CL:es-419',mkt:'es-CL',lang:'es',gd:'chile'},
+  ar:{name:'Argentina',gn:'hl=es-419&gl=AR&ceid=AR:es-419',mkt:'es-AR',lang:'es',gd:'argentina'},
+  mx:{name:'México',gn:'hl=es-419&gl=MX&ceid=MX:es-419',mkt:'es-MX',lang:'es',gd:'mexico'},
+  es:{name:'España',gn:'hl=es&gl=ES&ceid=ES:es',mkt:'es-ES',lang:'es',gd:'spain'},
+  us:{name:'Estados Unidos',gn:'hl=en-US&gl=US&ceid=US:en',mkt:'en-US',lang:'en',gd:'unitedstates'},
+  uk:{name:'Reino Unido',gn:'hl=en-GB&gl=GB&ceid=GB:en',mkt:'en-GB',lang:'en',gd:'unitedkingdom'}
+};
+function cleanSite(v){return (v||'').trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/.*$/,'').replace(/[^a-z0-9.-]/g,'')}
+function getFilters(){
+  return {country:$('#fCountry').value,site:cleanSite($('#fSite').value),exact:$('#fExact').checked,
+    excl:$('#fExcl').value.split(/[,;]+/).map(x=>x.trim()).filter(Boolean),sort:sortBy};
+}
+/* temas: palabras clave en español e inglés (se combinan con OR) */
+const TOPICS={
+  ia:{n:'Inteligencia artificial',es:['"inteligencia artificial"','IA','ChatGPT','"aprendizaje automático"'],en:['"artificial intelligence"','AI','ChatGPT','"machine learning"']},
+  tec:{n:'Tecnología',es:['tecnología','tecnológica','internet','smartphone','ciberseguridad'],en:['technology','tech','software','smartphone','cybersecurity']},
+  eco:{n:'Economía',es:['economía','mercados','inflación','empresas','"tasa de interés"'],en:['economy','markets','inflation','business','"interest rates"']},
+  pol:{n:'Política',es:['política','gobierno','elecciones','congreso','presidente'],en:['politics','government','election','congress','president']},
+  int:{n:'Internacional',es:['internacional','mundo','guerra','diplomacia','ONU'],en:['world','international','war','diplomacy','"United Nations"']},
+  sal:{n:'Salud',es:['salud','medicina','enfermedad','hospital','vacuna'],en:['health','medicine','disease','hospital','vaccine']},
+  cie:{n:'Ciencia',es:['ciencia','científicos','investigación','espacio','astronomía'],en:['science','scientists','research','space','astronomy']},
+  amb:{n:'Medio ambiente',es:['"medio ambiente"','"cambio climático"','clima','sequía','"energía renovable"'],en:['environment','"climate change"','climate','drought','"renewable energy"']},
+  dep:{n:'Deportes',es:['deportes','fútbol','tenis','selección','campeonato'],en:['sports','football','soccer','tennis','championship']},
+  cul:{n:'Cultura y espectáculos',es:['cine','música','series','cultura','espectáculos'],en:['movies','music','series','culture','entertainment']},
+  edu:{n:'Educación',es:['educación','colegios','universidades','estudiantes'],en:['education','schools','universities','students']}
+};
+/* siglas que se amplían: IA = inteligencia artificial, etc. */
+const ABBR={
+  ia:{es:['IA','"inteligencia artificial"'],en:['AI','"artificial intelligence"'],full:'inteligencia artificial'},
+  ai:{es:['IA','"inteligencia artificial"'],en:['AI','"artificial intelligence"'],full:'inteligencia artificial'},
+  eeuu:{es:['EEUU','"Estados Unidos"'],en:['USA','"United States"'],full:'Estados Unidos'},
+  usa:{es:['EEUU','"Estados Unidos"'],en:['USA','"United States"'],full:'Estados Unidos'},
+  onu:{es:['ONU','"Naciones Unidas"'],en:['UN','"United Nations"'],full:'Naciones Unidas'},
+  oms:{es:['OMS','"Organización Mundial de la Salud"'],en:['WHO','"World Health Organization"'],full:'Organización Mundial de la Salud'},
+  fmi:{es:['FMI','"Fondo Monetario Internacional"'],en:['IMF','"International Monetary Fund"'],full:'Fondo Monetario Internacional'},
+  ue:{es:['UE','"Unión Europea"'],en:['EU','"European Union"'],full:'Unión Europea'},
+  tlc:{es:['TLC','"tratado de libre comercio"'],en:['"free trade agreement"','FTA'],full:'tratado de libre comercio'}
+};
+const TOPIC_EXTRA={ia:['ia','ai','openai','anthropic','gemini','copilot','chatbot','algoritmo','llm','deepmind','robot','generativa','generative'],tec:['apple','google','microsoft','app','digital','ciber','cyber','software'],eco:['banco','bolsa','dolar','pib','finanz','bank','stock','gdp','econom','comerci','trade'],pol:['ministr','senad','diputad','partido','minister','senat','party','gobiern','govern'],dep:['futbol','partido','gol','olimpi','copa','liga','league','match']};
+const abKey=t=>t.toLowerCase().replace(/[.]/g,'');
+const grp=(a,gd)=>{a=gd?a.filter(t=>t.replace(/"/g,'').length>2):a;return !a.length?'':a.length===1?a[0]:'('+a.join(' OR ')+')'};
+/* arma la expresión: texto (con siglas ampliadas) + grupo del tema */
+function buildExpr(p, lang, gd){
+  const parts=[];
+  if(p.exact&&p.q){parts.push('"'+p.q.replace(/"/g,'')+'"')}
+  else{
+    const rest=(lang==='en'?p.restEn:p.rest).split(/\s+/).filter(Boolean);
+    parts.push(...(gd?rest.filter(w=>w.length>2):rest));
+    for(const a of p.abbr){const g=grp(ABBR[a][lang],gd);if(g)parts.push(g)}
+  }
+  if(p.topic){const g=grp(TOPICS[p.topic][lang].slice(0,3),gd);if(g)parts.push(g)}
+  return parts.join(' ');
+}
+/* arma la consulta con operadores (Google/Bing): "frase" site:dominio -palabra */
+function opQuery(o){
+  let q=o.expr;
+  if(o.site)q+=' site:'+o.site;
+  for(const x of o.excl)q+=' -'+(/\s/.test(x)?'"'+x+'"':x);
+  return q;
+}
+async function googleNews(o, hl, loc){
+  const s=since();
+  const query=opQuery(o)+(s?' after:'+isoDay(s):'');
+  loc=loc||(hl==='es'?'hl=es-419&gl=CL&ceid=CL:es-419':'hl=en-US&gl=US&ceid=US:en');
+  const items=await fetchFeed('https://news.google.com/rss/search?q='+encodeURIComponent(query)+'&'+loc);
+  return parseRss(items,'Google Noticias').map(r=>({...r,lang:''}));
+}
+async function bingNews(o, hl, mkt){
+  mkt=mkt||(hl==='es'?'es-CL':'en-US');
+  const items=await fetchFeed('https://www.bing.com/news/search?format=rss&q='+encodeURIComponent(opQuery(o))+'&setmkt='+mkt+'&setlang='+hl);
+  return parseRss(items,'Bing Noticias').map(r=>({...r,lang:''}));
+}
+async function gdelt(o, gd){
+  // GDELT cubre solo los últimos ~3 meses
+  const d=days&&days<=90?days:90;
+  if(days&&days>90)return [];
+  const timespan=d<=1?'1d':d<=7?'1w':d+'d';
+  let terms=o.gexpr;
+  if(!terms.trim())return [];
+  if(o.site)terms+=' domain:'+o.site;
+  if(gd)terms+=' sourcecountry:'+gd;
+  for(const x of o.excl)if(!/\s/.test(x)&&x.length>2)terms+=' -'+x;
+  const url='https://api.gdeltproject.org/api/v2/doc/doc?mode=artlist&format=json&maxrecords=40&sort=datedesc&timespan='+timespan+'&query='+encodeURIComponent(terms);
+  // GDELT acepta una consulta cada 5 s por persona: se espera el turno y se reintenta una vez
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const last=store.get('gdeltAt',0), gap=Date.now()-last;
+  if(gap<5600)await wait(5600-gap);
+  store.set('gdeltAt',Date.now());
+  let t;
+  try{t=await getText(url,false)}
+  catch(e){await wait(6000);store.set('gdeltAt',Date.now());try{t=await getText(url,false)}catch(e2){t=await getText(url,true)}}
+  let j;try{j=JSON.parse(t)}catch(e){return []}
+  return (j.articles||[]).map(a=>{
+    const s=a.seendate||'';
+    const date=new Date(s.replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/,'$1-$2-$3T$4:$5:$6Z'));
+    return {title:a.title,desc:'',url:a.url,source:a.domain||host(a.url),date,lang:GDELT_LANG[(a.language||'').toLowerCase()]||'',via:'GDELT',country:a.sourcecountry||''};
+  }).filter(x=>x.title&&safeUrl(x.url));
+}
+async function guardian(o){
+  const s=since();
+  let q=o.expr; for(const x of o.excl)q+=' NOT '+(/\s/.test(x)?'"'+x+'"':x);
+  const url='https://content.guardianapis.com/search?api-key=test&page-size=20&order-by=newest&show-fields=trailText&q='+enc(q)+(s?'&from-date='+isoDay(s):'');
+  const j=JSON.parse(await getText(url,false));
+  return (j.response?.results||[]).map(r=>({title:r.webTitle,desc:stripHtml(r.fields?.trailText),url:r.webUrl,source:'The Guardian',date:new Date(r.webPublicationDate),lang:'en',via:'The Guardian'})).filter(x=>x.title&&safeUrl(x.url));
+}
+async function wikipedia(q){
+  const url='https://es.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=3&srsearch='+encodeURIComponent(q);
+  const j=JSON.parse(await getText(url,false));
+  return (j.query?.search||[]).map(r=>({title:r.title,desc:stripHtml(r.snippet)+'…',url:'https://es.wikipedia.org/wiki/'+encodeURIComponent(r.title.replace(/ /g,'_')),source:'Wikipedia',date:new Date(r.timestamp),lang:'es',via:'Wikipedia',wiki:true,translated:false}));
+}
+
+/* ---------- traducción ---------- */
+const tCache=new Map();
+async function translate(text, from){
+  text=(text||'').trim(); if(!text)return {text:'',from};
+  const key=(from||'auto')+'|'+text;
+  if(tCache.has(key))return tCache.get(key);
+  let out;
+  try{
+    const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl='+(from||'auto')+'&tl=es&q='+encodeURIComponent(text.slice(0,1800)),{signal:timeout(12000)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const j=await r.json();
+    out={text:(j[0]||[]).map(x=>x[0]).join(''),from:j[2]||from};
+  }catch(e){
+    const src=from&&from!=='auto'?from:'en';
+    if(src==='es')return {text,from:'es'};
+    const r=await fetch('https://api.mymemory.translated.net/get?langpair='+src+'|es&q='+encodeURIComponent(text.slice(0,450)),{signal:timeout(12000)});
+    const j=await r.json();
+    const t=j?.responseData?.translatedText;
+    if(!t||j.responseStatus!=200)throw new Error('traducción no disponible');
+    out={text:stripHtml(t),from:src};
+  }
+  tCache.set(key,out);return out;
+}
+async function toEnglish(q){
+  try{const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=es&tl=en&q='+encodeURIComponent(q),{signal:timeout(8000)});const j=await r.json();return (j[0]||[]).map(x=>x[0]).join('')||q}catch(e){return q}
+}
+function looksSpanish(s){
+  const t=' '+s.toLowerCase()+' ';
+  if(/[ñ¿¡áéíóú]/.test(t))return true;
+  const w=(t.match(/ (el|la|los|las|de|del|que|en|y|por|para|con|una|un|se|su|es|al|más) /g)||[]).length;
+  const e=(t.match(/ (the|of|and|to|in|for|on|with|is|at|by|from|as|its|new) /g)||[]).length;
+  return w>e;
+}
+
+/* ---------- búsqueda ---------- */
+function setStatus(msg,err){if(msg){const sm=$('#sum');if(sm)sm.style.display='none'}const s=$('#status');s.textContent=msg;s.className=err?'err':''}
+function progress(p){const b=$('#bar');b.classList.toggle('on',p>0&&p<1);b.firstElementChild.style.width=Math.round(p*100)+'%'}
+function norm2(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
+function norm(t){return t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim().slice(0,70)}
+
+async function search(q){
+  q=q.trim(); const T=TOPICS[topic];
+  if(!q&&!T){setStatus('Escribe un tema o elige uno de la lista.',true);return}
+  stopSpeech();
+  const id=++runId;
+  store.set('last',q);
+  setStatus('Buscando '+[q&&'“'+q+'”',T&&'en '+T.n].filter(Boolean).join(' ')+'…'); progress(.05);
+  results=[]; render();
+  const F=getFilters(); const C=COUNTRIES[F.country];
+  const world=$('#world').checked&&!C, wantWiki=$('#wiki').checked&&!F.site;
+  const toks=q.split(/\s+/).filter(Boolean);
+  const P={q,exact:F.exact,topic:T?topic:'',abbr:[...new Set(toks.filter(t=>ABBR[abKey(t)]).map(abKey))],rest:toks.filter(t=>!ABBR[abKey(t)]).join(' ')};
+  P.restEn=P.rest;
+  const needEn=world||(C&&C.lang==='en');
+  const wikiQ=[P.rest,...P.abbr.map(a=>ABBR[a].full)].filter(Boolean).join(' ')||(T?T.n:'');
+  const oEs={q,expr:buildExpr(P,'es'),gexpr:buildExpr(P,'es',true),site:F.site,excl:F.excl};
+  let oEn=oEs;
+  if(needEn){
+    const [re,qx,...ex]=await Promise.all([P.rest?toEnglish(P.rest):'',P.exact&&q?toEnglish(q):'',...F.excl.map(toEnglish)]);
+    const PE={...P,restEn:re,q:qx||q};
+    oEn={...oEs,q:PE.q,restEn:re,expr:buildExpr(PE,'en'),gexpr:buildExpr(PE,'en',true),excl:[...new Set([...F.excl,...ex])]};
+  }
+  if(id!==runId)return;
+  const jobs=[];
+  const gSite=!F.site||/(^|\.)theguardian\.com$/.test(F.site);
+  if(C&&C.lang==='en'){jobs.push(['Google News',googleNews(oEn,'en',C.gn)],['Bing News',bingNews(oEn,'en',C.mkt)],['GDELT',gdelt(oEn,C.gd)]);if(F.country==='uk'&&gSite)jobs.push(['The Guardian',guardian(oEn)])}
+  else if(C){jobs.push(['Google Noticias',googleNews(oEs,'es',C.gn)],['Bing Noticias',bingNews(oEs,'es',C.mkt)],['GDELT',gdelt(oEs,C.gd)])}
+  else{
+    jobs.push(['Google Noticias',googleNews(oEs,'es')],['Bing Noticias',bingNews(oEs,'es')]);
+    // GDELT busca en todos los idiomas a partir del inglés: una sola consulta
+    jobs.push(['GDELT',gdelt(world?oEn:oEs)]);
+    if(world){jobs.push(['Google News (inglés)',googleNews(oEn,'en')]);if(gSite)jobs.push(['The Guardian',guardian(oEn)])}
+  }
+  if(wantWiki&&wikiQ)jobs.push(['Wikipedia',wikipedia(wikiQ)]);
+  let done=0; const fails=[]; const raw={};
+  const all=[];
+  const cap=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('tiempo')),ms))]);
+  await Promise.all(jobs.map(([name,p])=>cap(p,name==='GDELT'?26000:20000).then(r=>{raw[name]=r.length;all.push(...r.map(x=>({...x,job:name})))}).catch(()=>fails.push(name)).finally(()=>{done++;if(id===runId)progress(.05+.6*done/jobs.length)})));
+  if(id!==runId)return;
+  const s=since(); const seen=new Set();
+  const exclN=oEn.excl.map(norm).filter(Boolean);
+  const bad=r=>{const t=' '+norm2(r.title+' '+(r.origTitle||'')+' '+r.desc+' '+(r.origDesc||''))+' ';return exclN.some(x=>t.includes(' '+x))};
+  // relevancia: Bing y GDELT a veces ignoran parte de la consulta; se exige que el título o resumen mencione el tema y lo buscado
+  const stem=t=>{t=norm2(t.replace(/"/g,''));return !t.includes(' ')&&t.length>6?t.slice(0,6):t};
+  const has=(txt,terms)=>terms.some(m=>m.length<=3?txt.includes(' '+m+' '):txt.includes(' '+m));
+  const topicTerms=T?[...new Set([...(TOPIC_EXTRA[topic]||[]),...T.es,...T.en].map(stem))]:null;
+  const qTerms=F.exact&&q?[norm2(q),norm2(oEn.q||q)]:[...new Set([...P.rest.split(/\s+/),...(oEn.expr===oEs.expr?[]:String(oEn.restEn||'').split(/\s+/))].filter(w=>w.length>2).map(stem))];
+  const abbrTerms=P.abbr.map(a=>[...ABBR[a].es,...ABBR[a].en].map(stem));
+  const relevant=r=>{
+    if(r.wiki||/^Google/.test(r.job))return true;
+    const txt=' '+norm2(r.title+' '+r.desc)+' ';
+    if(topicTerms&&!has(txt,topicTerms))return false;
+    if(qTerms.length&&!abbrTerms.length&&!has(txt,qTerms))return false;
+    if(abbrTerms.length&&!abbrTerms.every(g=>has(txt,g))&&!(qTerms.length&&has(txt,qTerms)))return false;
+    return true;
+  };
+  let list=all.filter(relevant).filter(r=>r.wiki||!s||isNaN(r.date)||r.date>=s).filter(r=>!F.site||r.wiki||host(r.url).endsWith(F.site)||r.via!=='GDELT').filter(r=>!bad(r)).filter(r=>{const k=norm(r.title);if(seen.has(k))return false;seen.add(k);return true});
+  const wiki=list.filter(r=>r.wiki), news=list.filter(r=>!r.wiki).sort((a,b)=>(b.date||0)-(a.date||0)).slice(0,60);
+  results=[...news,...wiki];
+  if(!results.length){
+    progress(0);
+    setStatus(fails.filter(n=>n!=='Wikipedia').length>=jobs.filter(j=>j[0]!=='Wikipedia').length?'Las fuentes de noticias no respondieron (a veces se saturan). Espera un minuto y vuelve a intentar.':fails.length===jobs.length?'No se pudo conectar con las fuentes. Revisa tu conexión a internet y vuelve a intentar en unos segundos.':'No encontré resultados para esa búsqueda y antigüedad. Prueba con otras palabras o amplía el período.',true);
+    render();return;
+  }
+  setStatus('Traduciendo al español…'); render();
+  let tdone=0; const toDo=results.filter(r=>!r.wiki&&!(r.lang==='es'||(!r.lang&&looksSpanish(r.title+' '+r.desc))));
+  const queue=[...toDo];
+  const worker=async()=>{while(queue.length&&id===runId){const r=queue.shift();try{
+    const tt=await translate(r.title,r.lang&&r.lang!=='auto'?r.lang:'auto');
+    if(tt.from&&tt.from.startsWith('es')){r.lang='es'}else{r.origTitle=r.title;r.title=tt.text||r.title;r.lang=tt.from||r.lang;r.translated=true;
+      if(r.desc){const td=await translate(r.desc,r.lang);r.origDesc=r.desc;r.desc=td.text||r.desc}}
+  }catch(e){r.tfail=true}
+  tdone++;progress(.65+.35*tdone/Math.max(1,toDo.length));if(tdone%4===0)render()}};
+  await Promise.all([worker(),worker(),worker()]);
+  if(id!==runId)return;
+  results=results.filter(r=>r.wiki||!bad(r));
+  if(F.sort==='rel'){
+    const words=norm2(wikiQ+' '+(T?T.es.join(' '):'')).split(' ').filter(w=>w.length>2);
+    const score=r=>{const t=' '+norm2(r.title+' '+(r.origTitle||''))+' ',d=' '+norm2(r.desc)+' ';let sc=0;for(const w of words){if(t.includes(' '+w))sc+=3;if(d.includes(' '+w))sc+=1}if(F.exact&&t.includes(norm(q)))sc+=5;const age=(Date.now()-(r.date||0))/864e5;return sc-Math.min(age,365)/120};
+    const nw=results.filter(r=>!r.wiki).sort((a,b)=>score(b)-score(a));results=[...nw,...results.filter(r=>r.wiki)];
+  }
+  progress(1);setTimeout(()=>progress(0),400);
+  const nT=results.filter(r=>r.translated).length; const nN=results.filter(r=>!r.wiki).length;
+  const fl=[T?.n,C?.name,F.site,F.exact?'frase exacta':'',F.excl.length?'sin “'+F.excl.join('”, “')+'”':'',F.sort==='rel'?'por relevancia':''].filter(Boolean);
+  const newsFail=fails.filter(n=>n!=='Wikipedia').length, newsJobs=jobs.filter(j=>j[0]!=='Wikipedia').length;
+  if(!nN&&newsFail>=newsJobs){setStatus('Las fuentes de noticias no respondieron (a veces se saturan). Espera un minuto y vuelve a intentar. Mientras, te muestro lo que encontré en Wikipedia.',true);render();return}
+  setStatus('');
+  const ageLbl=document.querySelector('#age button[aria-pressed=true]')?.textContent||'';
+  const rows=[['Texto',q?'“'+q+'”':''],['Tema',T?.n],['Fecha',ageLbl],['Medios de',C?.name],['Sitio',F.site],['Frase exacta',F.exact?'Sí':''],['Excluir',F.excl.join(', ')],['Orden',F.sort==='rel'?'Más relevantes':'Más recientes']].filter(x=>x[1]);
+  const shown={};results.forEach(r=>{shown[r.job]=(shown[r.job]||0)+1});
+  const li=(a,b,cls)=>'<li><span>'+esc(a)+'</span><span'+(cls?' class="'+cls+'"':'')+'>'+esc(b)+'</span></li>';
+  const srcRows=jobs.map(([n])=>fails.includes(n)?li(n,'✗ sin respuesta','no'):li(n,(raw[n]||0)>(shown[n]||0)?'✓ '+(shown[n]||0)+' de '+raw[n]:'✓ '+(shown[n]||0),'ok'));
+  const sum=$('#sum');sum.style.display='block';
+  sum.innerHTML='<h3>Búsqueda</h3><ul>'+rows.map(([a,b])=>li(a,b)).join('')+'</ul><h3>Fuentes</h3><ul>'+srcRows.join('')+'</ul>'+(jobs.some(([n])=>(raw[n]||0)>(shown[n]||0))?'<p class="hint" style="margin:6px 0 0">“3 de 5” = 5 encontradas, 3 mostradas; el resto estaba repetido, era antiguo o no trataba el tema.</p>':'')+
+    '<div class="tot">'+esc(nN+(nN===1?' noticia':' noticias')+(wiki.length?' · '+wiki.length+' de Wikipedia':'')+(nT?' · '+nT+(nT===1?' traducida':' traducidas'):''))+'</div>';
+  render();
+}
+
+/* ---------- render ---------- */
+function card(r,i){
+  const lang=r.translated?'<span class="tag">Traducido del '+esc(LANG_NAMES[(r.lang||'').slice(0,2)]||'otro idioma')+'</span>':'';
+  const fail=r.tfail?'<span class="tag">Sin traducir</span>':'';
+  return '<article class="card" id="c'+i+'">'+
+    '<div class="meta"><span class="src">'+esc(r.source||host(r.url))+'</span><span>'+esc(r.wiki?'Enciclopedia':rel(r.date))+'</span>'+lang+fail+'</div>'+
+    '<h2><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.title)+'</a></h2>'+
+    (r.desc&&norm(r.desc)!==norm(r.title)?'<p>'+esc(r.desc.slice(0,320))+'</p>':'')+
+    (r.origTitle?'<div class="orig">Original: '+esc(r.origTitle)+'</div>':'')+
+    '<div class="acts"><button type="button" data-say="'+i+'">🔊 Escuchar</button><a href="'+esc(r.url)+'" target="_blank" rel="noopener">Abrir fuente ↗</a><button type="button" data-copy="'+i+'">Copiar link</button></div>'+
+    '<div class="url">'+esc(r.url.length>110?r.url.slice(0,110)+'…':r.url)+' · vía '+esc(r.via)+'</div>'+
+  '</article>';
+}
+function render(){
+  const L=$('#list');
+  if(!results.length){
+    if($('#status').textContent)return void(L.innerHTML='');
+    const sug=['Inteligencia artificial','Litio en Chile','Cambio climático','Economía mundial','Fútbol chileno','Salud y nutrición'];
+    L.innerHTML='<div class="empty"><h2>Busca cualquier tema</h2>Elige un tema de la lista, escribe lo que buscas (o ambos) y toca Buscar. Siglas como IA se entienden como inteligencia artificial. Las noticias en otros idiomas se traducen solas al español y puedes escucharlas en voz alta.<div class="sug">'+sug.map(s=>'<button type="button" data-sug="'+esc(s)+'">'+esc(s)+'</button>').join('')+'</div></div>';
+    return;
+  }
+  const news=results.map((r,i)=>[r,i]).filter(([r])=>!r.wiki), wiki=results.map((r,i)=>[r,i]).filter(([r])=>r.wiki);
+  L.innerHTML=news.map(([r,i])=>card(r,i)).join('')+(wiki.length?'<div class="sec">Para entender el tema · Wikipedia</div>'+wiki.map(([r,i])=>card(r,i)).join(''):'');
+}
+
+/* ---------- audio ----------
+   Dos motores: la voz del teléfono (speechSynthesis) y, de respaldo, la voz de Google por internet
+   (un <audio> normal), que funciona aunque el visor no tenga speechSynthesis (p. ej. visores de archivos en Android). */
+const synth=('speechSynthesis' in window)?window.speechSynthesis:null;
+const player=new Audio(); player.preload='auto';
+let voices=[], queueIdx=-1, playingAll=false, alive=[], session=0;
+let engine=store.get('engine','auto'); // auto | device | online
+function loadVoices(){
+  if(!synth)return;
+  voices=synth.getVoices().filter(v=>/^es/i.test(v.lang));
+  const pref=store.get('voice','');
+  const order=v=>(/es[-_]CL/i.test(v.lang)?0:/es[-_](419|MX|US|AR|CO)/i.test(v.lang)?1:/es[-_]ES/i.test(v.lang)?2:3)+(v.localService?0:.5);
+  voices.sort((a,b)=>order(a)-order(b));
+  $('#voice').innerHTML=voices.length?voices.map((v,i)=>'<option value="'+i+'"'+(v.name===pref?' selected':'')+'>'+esc(v.name+' ('+v.lang.replace('_','-')+')')+'</option>').join(''):'<option value="">Voz predeterminada del teléfono</option>';
+}
+function useOnline(){return engine==='online'||(engine==='auto'&&!synth)}
+function chunks(t){
+  const out=[];let cur='';
+  for(const part of t.replace(/\s+/g,' ').split(/(?<=[.!?;:,])\s+/)){
+    let p=part;
+    while(p.length>180){const cut=p.lastIndexOf(' ',180)>60?p.lastIndexOf(' ',180):180;out.push((cur+' '+p.slice(0,cut)).trim());cur='';p=p.slice(cut)}
+    if((cur+' '+p).trim().length>180){out.push(cur.trim());cur=p}else cur=(cur+' '+p).trim();
+  }
+  if(cur.trim())out.push(cur.trim());
+  return out;
+}
+function speakOnline(parts,my,onEnd){
+  let k=0;
+  const next=()=>{
+    if(my!==session)return;
+    if(k>=parts.length){onEnd&&onEnd();return}
+    player.src='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=es&q='+encodeURIComponent(parts[k++]);
+    player.playbackRate=+$('#rate').value||1;
+    player.onended=next;
+    player.onerror=()=>{if(my===session){setStatus('No se pudo usar la voz por internet. Revisa tu conexión.',true);stopSpeech()}};
+    const pr=player.play(); if(pr&&pr.catch)pr.catch(e=>{if(my===session){setStatus('El teléfono bloqueó el audio ('+e.name+'). Toca “Escuchar” de nuevo.',true)}});
+  };
+  next();
+}
+function speakDevice(parts,my,onEnd){
+  const v=voices[+$('#voice').value];
+  let started=false, failed=false;
+  const go=()=>{
+    if(my!==session)return;
+    alive=parts.map((t,idx)=>{
+      const u=new SpeechSynthesisUtterance(t);
+      if(v){u.voice=v;u.lang=v.lang.replace('_','-')}else u.lang='es-ES';
+      u.rate=+$('#rate').value||1;
+      u.onstart=()=>{started=true};
+      if(idx===parts.length-1)u.onend=()=>{if(my===session&&!failed)onEnd&&onEnd()};
+      u.onerror=e=>{
+        if(my!==session||failed||e.error==='interrupted'||e.error==='canceled')return;
+        failed=true;
+        if(engine==='auto'){engine='online';paintEngine();setStatus('La voz del teléfono no respondió ('+e.error+'). Uso la voz de Google por internet.');speakOnline(parts,my,onEnd)}
+        else setStatus('La voz del teléfono falló: '+e.error,true);
+      };
+      return u;
+    });
+    alive.forEach(u=>synth.speak(u));
+    if(synth.paused)synth.resume();
+    // si en 4 s no empezó, el motor de voz del teléfono no está funcionando: cambiar al respaldo
+    setTimeout(()=>{if(my===session&&!started&&!failed&&engine==='auto'){failed=true;synth.cancel();engine='online';setStatus('La voz del teléfono no sonó. Cambié a la voz de Google por internet (puedes cambiarlo en Ajustes de voz).');paintEngine();speakOnline(parts,my,onEnd)}},4000);
+  };
+  // Chrome se traga el primer speak si va justo después de cancel()
+  if(synth.speaking||synth.pending){synth.cancel();setTimeout(go,120)}else go();
+}
+function textFor(r){return (r.title+'. '+(r.desc&&norm(r.desc)!==norm(r.title)?r.desc.slice(0,320)+'. ':'')+'Fuente: '+(r.source||host(r.url))+'.').replace(/\s+/g,' ')}
+function speakText(t,onEnd){
+  const my=++session;
+  player.pause();
+  const parts=chunks(t);
+  if(useOnline()||!synth){if(synth)synth.cancel();speakOnline(parts,my,onEnd)}
+  else speakDevice(parts,my,onEnd);
+}
+function speak(i,onEnd){
+  const r=results[i]; if(!r)return;
+  document.querySelectorAll('.card.speaking').forEach(c=>c.classList.remove('speaking'));
+  const el=$('#c'+i); if(el){el.classList.add('speaking');el.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+  $('#now').textContent='Leyendo: '+r.title;
+  speakText(textFor(r),()=>{el&&el.classList.remove('speaking');onEnd&&onEnd()});
+}
+function playFrom(i){
+  if(i>=results.length){stopSpeech();$('#now').textContent='Fin de la lectura';return}
+  queueIdx=i; speak(i,()=>{if(playingAll)playFrom(queueIdx+1)});
+}
+function haltAudio(){session++;if(synth)synth.cancel();player.pause();alive=[];document.querySelectorAll('.card.speaking').forEach(c=>c.classList.remove('speaking'))}
+function stopSpeech(){playingAll=false;queueIdx=-1;haltAudio();$('#playAll').textContent='▶ Escuchar todo';$('#now').textContent='Toca “Escuchar” en una noticia'}
+function paintEngine(){document.querySelectorAll('#engine button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.e===(useOnline()?'online':'device'))));$('#voiceRow').style.display=useOnline()?'none':'flex'}
+
+/* ---------- eventos ---------- */
+$('#f').addEventListener('submit',e=>{e.preventDefault();$('#q').blur();search($('#q').value)});
+function paintAge(){document.querySelectorAll('#age button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.d===days)))}
+$('#age').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;days=+b.dataset.d;store.set('days',days);paintAge();if($('#q').value.trim()||topic)search($('#q').value)});
+['world','wiki'].forEach(k=>{const c=$('#'+k);c.checked=store.get(k,true);c.addEventListener('change',()=>store.set(k,c.checked))});
+$('#list').addEventListener('click',async e=>{
+  const s=e.target.closest('[data-say]'),c=e.target.closest('[data-copy]'),g=e.target.closest('[data-sug]');
+  if(s){playingAll=false;$('#playAll').textContent='▶ Escuchar todo';speak(+s.dataset.say)}
+  if(c){const u=results[+c.dataset.copy].url;try{await navigator.clipboard.writeText(u);c.textContent='¡Copiado!'}catch(err){c.textContent='No se pudo copiar'}setTimeout(()=>c.textContent='Copiar link',1500)}
+  if(g){$('#q').value=g.dataset.sug;search(g.dataset.sug)}
+});
+$('#playAll').addEventListener('click',()=>{
+  if(!results.length){setStatus('Primero busca un tema.',true);return}
+  if(playingAll){playingAll=false;haltAudio();$('#playAll').textContent='▶ Seguir';$('#now').textContent='En pausa';return}
+  const from=queueIdx>=0?queueIdx:0;
+  playingAll=true;$('#playAll').textContent='❚❚ Pausa';playFrom(from);
+});
+$('#stop').addEventListener('click',stopSpeech);
+let topic=store.get('topic','');
+$('#topics').innerHTML='<button type="button" data-t="">Todos</button>'+Object.entries(TOPICS).map(([k,t])=>'<button type="button" data-t="'+k+'">'+esc(t.n)+'</button>').join('');
+function paintTopic(){document.querySelectorAll('#topics button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===topic)))}
+$('#topics').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;topic=b.dataset.t;store.set('topic',topic);paintTopic();if(topic||$('#q').value.trim())search($('#q').value)});
+paintTopic();
+let sortBy=store.get('fSort','date');
+function paintSort(){document.querySelectorAll('#fSort button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===sortBy)))}
+function advCount(){const F=getFilters();const n=[F.country,F.site,F.exact,F.excl.length,F.sort==='rel'].filter(Boolean).length;$('#advN').textContent=n?String(n):'';$('#world').disabled=!!F.country;$('#world').parentElement.style.opacity=F.country?.5:1}
+const FKEYS=[['fCountry','value',''],['fSite','value',''],['fExact','checked',false],['fExcl','value','']];
+for(const [k,prop,d] of FKEYS){const el=$('#'+k);el[prop]=store.get(k,d);el.addEventListener('change',()=>{store.set(k,el[prop]);advCount()})}
+$('#fSort').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sortBy=b.dataset.s;store.set('fSort',sortBy);paintSort();advCount();if($('#q').value.trim()||topic)search($('#q').value)});
+$('#fClear').addEventListener('click',()=>{for(const [k,prop,d] of FKEYS){$('#'+k)[prop]=d;store.set(k,d)}sortBy='date';store.set('fSort','date');paintSort();advCount()});
+$('#fSite').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search($('#q').value)}});
+$('#fExcl').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search($('#q').value)}});
+paintSort();advCount();
+$('#rate').value=store.get('rate',1);$('#rateV').textContent=(+$('#rate').value).toFixed(1)+'×';
+$('#rate').addEventListener('input',()=>{$('#rateV').textContent=(+$('#rate').value).toFixed(1)+'×';store.set('rate',+$('#rate').value)});
+$('#voice').addEventListener('change',()=>{const v=voices[+$('#voice').value];if(v)store.set('voice',v.name)});
+if(synth){loadVoices();synth.addEventListener?synth.addEventListener('voiceschanged',loadVoices):(synth.onvoiceschanged=loadVoices);setTimeout(loadVoices,800);setTimeout(loadVoices,2500)}
+else $('#voice').innerHTML='<option value="">No disponible en este visor</option>';
+paintEngine();
+/* botón Instalar (Chrome lo ofrece cuando la app está publicada en una dirección web) */
+{let deferred=null;
+ addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#installBox').style.display='flex'});
+ $('#installBtn').addEventListener('click',async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$('#installBox').style.display='none'});
+ addEventListener('appinstalled',()=>{$('#installBox').style.display='none'});}
+/* aviso para abrir en Chrome cuando el archivo se abrió en otro navegador de Android */
+{const ua=navigator.userAgent;
+ const android=/Android/i.test(ua);
+ const realChrome=/Chrome\/\d/.test(ua)&&!/(MiuiBrowser|XiaoMi|SamsungBrowser|OPR|EdgA|YaBrowser|HeyTap|VivoBrowser|UCBrowser|Firefox|; wv\)|Version\/\d)/i.test(ua);
+ if(android&&!realChrome){
+   const t=$('#chromeTip');t.style.display='block';
+   if(location.protocol==='https:'){
+     const url='intent://'+location.host+location.pathname+location.search+'#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='+encodeURIComponent(location.href)+';end';
+     t.innerHTML='Estás en un navegador que puede no tener voz. Para la mejor experiencia, ábrela en Chrome.<br><a href="'+esc(url)+'">Abrir en Chrome</a>';
+   }else{
+     t.innerHTML='Estás en un navegador que puede no tener voz (la app usará la voz de Google por internet). Para abrirla con Chrome: en WhatsApp o Archivos, mantén presionado el archivo, toca <b>Abrir con</b> y elige <b>Chrome</b>. Si no te deja elegir, cambia el navegador predeterminado del teléfono a Chrome.';
+   }
+ }}
+$('#engine').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.e==='device'&&!synth){setStatus('Este visor no tiene voz del teléfono. Abre el archivo con Chrome.',true);return}engine=b.dataset.e;store.set('engine',engine);paintEngine()});
+$('#testVoice').addEventListener('click',()=>{playingAll=false;$('#now').textContent='Probando la voz…';speakText('Hola. Así suenan las noticias en voz alta.',()=>{$('#now').textContent='Prueba terminada'})});
+paintAge();
+$('#q').value=store.get('last','');
+render();
+}
+</script>
+<script>
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+</script>
+</body>
+</html>
